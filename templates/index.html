@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internet Outage Detective</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+  <div class="titlebar">
+    <span class="kicker">🔎 Network Diagnostics</span>
+    <div class="title-row">
+      <div class="title-icon">🕵️</div>
+      <h1>Internet Outage Detective</h1>
+      <button class="theme-toggle" id="themeBtn" title="Toggle light/dark theme">☀️</button>
+    </div>
+    <p class="sub">Walks the chain <b>device → router → DNS → internet</b> and tells you which link is actually broken.</p>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" role="tab" aria-selected="true" data-tab="dashboard">Dashboard</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="diagnose">Diagnose</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="devices">Devices</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="history">History</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="tools">Tools</button>
+  </nav>
+
+  <section id="tab-dashboard" class="panel">
+    <div class="hero">
+      <div class="card score-card">
+        <div class="score">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="track" cx="60" cy="60" r="52"/>
+            <circle class="fill" id="scoreRing" cx="60" cy="60" r="52" pathLength="100"/>
+          </svg>
+          <div class="score-text"><b id="scoreValue">…</b><span id="scoreWord">Checking</span></div>
+        </div>
+        <div class="card-sub">Health score out of 100</div>
+      </div>
+      <div class="card summary-card" aria-live="polite">
+        <h2 id="dashTitle">Checking your connection…</h2>
+        <p id="dashDetail">This takes a few seconds.</p>
+        <ul id="dashTips"></ul>
+        <button id="checkBtn">Check now</button>
+      </div>
+    </div>
+    <div class="card"><div class="card-title">Connection path</div><div class="path" id="path"></div></div>
+    <div class="card">
+      <div class="live-head">
+        <div>
+          <div class="card-title">Live latency (ms)</div>
+          <div class="card-sub">One ping every 3 seconds. A red ✕ means the internet did not reply.</div>
+        </div>
+        <button class="btn-secondary" id="liveBtn">Pause</button>
+      </div>
+      <div class="legend" id="liveLegend">Collecting the first sample…</div>
+      <div id="liveChart" class="chart"></div>
+    </div>
+  </section>
+
+  <section id="tab-devices" class="panel" hidden>
+    <div class="card">
+      <div class="live-head">
+        <div>
+          <div class="card-title">Devices on your network</div>
+          <div class="card-sub">Ping sweep plus the ARP table. Only scan networks you own or may inspect.</div>
+        </div>
+        <button id="scanBtn">Scan network</button>
+      </div>
+      <p class="card-sub" id="scanSummary" aria-live="polite">Not scanned yet.</p>
+      <div class="table-scroll" id="deviceTable"></div>
+    </div>
+  </section>
+
+  <section id="tab-diagnose" class="panel" hidden>
+    <div class="layout">
+      <div class="main-col">
+        <div class="toolbar">
+          <button id="runBtn"><span id="runBtnLabel">Run Diagnosis</span></button>
+          <button class="btn-secondary" id="downloadBtn" disabled title="Run a diagnosis first">⬇ Download Report</button>
+          <label class="auto">Auto-refresh
+            <select id="autoSelect">
+              <option value="0">Off</option>
+              <option value="30">every 30 s</option>
+              <option value="60">every 1 min</option>
+              <option value="300">every 5 min</option>
+            </select>
+          </label>
+          <label class="auto"><input type="checkbox" id="notifyToggle"> Notify on changes</label>
+        </div>
+
+        <div id="lastRun" class="last-run" hidden></div>
+        <div id="content" aria-live="polite">
+          <div class="empty">Click "Run Diagnosis" to test your connection.</div>
+        </div>
+      </div>
+
+      <div class="side-col">
+        <div class="speed-card">
+          <div class="speed-card-title">Internet Speed</div>
+          <div class="speed-card-sub">Independent download test</div>
+          <div class="speed-value" id="speedValue">—</div>
+          <div class="speed-unit">Mbps</div>
+          <div class="speed-note" id="speedNote">Not tested yet.</div>
+          <button class="btn-secondary speed-btn" id="speedBtn"><span id="speedBtnLabel">Test Speed</span></button>
+          <div class="speed-lastrun" id="speedLastRun" hidden></div>
+        </div>
+        <div class="speed-card">
+          <div class="speed-card-title">This Computer</div>
+          <dl class="netinfo" id="netInfo"><dt>Loading…</dt></dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-history" class="panel" hidden>
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <div class="card-title">Internet latency (ms), last 100 checks</div>
+      <div class="card-sub">A red ✕ marks a check that found an outage.</div>
+      <div id="chart" class="chart"></div>
+    </div>
+    <div class="toolbar">
+      <a class="btn btn-secondary" href="/api/history.csv">⬇ Export CSV</a>
+      <button class="btn-secondary" id="clearBtn">Clear history</button>
+    </div>
+    <details>
+      <summary>Table of recent checks</summary>
+      <div class="table-scroll" id="historyTable"></div>
+    </details>
+  </section>
+
+  <section id="tab-tools" class="panel" hidden>
+    <div class="card">
+      <form id="toolForm" class="toolbar">
+        <select id="toolName" aria-label="Tool">
+          <option value="ping">Ping</option>
+          <option value="dns">DNS lookup</option>
+          <option value="port">TCP port check</option>
+          <option value="trace">Traceroute</option>
+        </select>
+        <input id="toolHost" type="text" placeholder="Host or IP, e.g. github.com" aria-label="Host or IP" required>
+        <input id="toolPort" type="number" min="1" max="65535" value="443" aria-label="Port" hidden>
+        <button id="toolBtn" type="submit">Run</button>
+      </form>
+      <div class="card-sub" id="toolHelp"></div>
+      <pre id="toolOutput" aria-live="polite">Results appear here.</pre>
+    </div>
+  </section>
+
+  <p class="footer-note">
+    Runs on your own machine. The dashboard pings your router and 1.1.1.1 while it is open. A diagnosis pings 1.1.1.1 / 8.8.8.8, looks up two test domains and makes one
+    request to a Google connectivity-check endpoint; the speed test downloads from Cloudflare.
+    History is stored only in the <code>data/</code> folder.
+  </p>
+</div>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+</html>

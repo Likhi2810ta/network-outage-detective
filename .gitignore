@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.vscode/
+.idea/
+
+# generated at runtime
+data/*.db
+report/
+
+# presentation files are not tracked
+*.pptx
+~$*
